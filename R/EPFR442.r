@@ -92,48 +92,64 @@ graph <- function (x)
     invisible()
 }
 
-#' ftp.dir
+#' email
 #' 
-#' logical or YYYYMMDD vector indexed by remote file names
-#' @param x = a remote folder
-#' @param y = ftp site (can be missing)
-#' @param n = user id (can be missing)
-#' @param w = password (can be missing)
-#' @param h = a boolean (do/don't report time stamps)
-#' @param u = a string (ftp/sftp)
-#' @param v = a boolean (ftp.use.epsv argument of getURL)
-#' @keywords ftp.dir
+#' emails <x>
+#' @param x = the email address(es) of the recipient(s)
+#' @param y = subject of the email
+#' @param n = text of the email
+#' @param w = a file vector
+#' @param h = a boolean (use html/text)
+#' @param u = the email address(es) being CC'ed
+#' @param v = the email address(es) being BCC'ed
+#' @keywords email
 #' @export
-#' @family ftp
+#' @family email
 #' @import curl
 
-ftp.dir <- function (x, y, n, w, h = F, u = "ftp", v) 
+email <- function (x, y, n, w = "", h = F, u, v) 
 {
-    w <- ftp.missing(as.list(environment()), "ynwuv")
-    n <- new_handle(ftp_use_epsv = F, proxy = "")
-    handle_setopt(n, userpwd = w[["userpwd"]])
-    x <- paste(sapply(strsplit(x, "/")[[1]], URLencode, reserved = T), 
-        collapse = "/")
-    con <- curl(url = paste0(w[["ftp"]], x, "/"), open = "r", 
-        handle = n)
-    z <- readLines(con)
-    close(con)
-    if (length(z) == 0) {
-        z <- NULL
+    r <- quant.info(machine.info("Quant"), "email")
+    s <- readLines(parameters("SendGrid"))
+    if (h) {
+        n <- gsub("\n", "", n)
+        n <- gsub("([\\\"])", "\\\\\\1", n)
     }
-    else {
-        if (u == "ftp") 
-            z <- ftp.dir.parse.ftp(z)
-        else z <- ftp.dir.parse.sftp(z)
-        z <- z[!z[, "is.file"] | z[, "size"] > 0, ]
-        if (dim(z)[1] > 0) {
-            h <- ifelse(h, "yyyymmdd", "is.file")
-            z <- vec.named(z[, h], z[, "file"])
+    h <- ifelse(h, "html", "plain")
+    z <- paste0("{\"personalizations\":[{\"to\": [{\"email\": \"", 
+        x, "\"}]")
+    if (!missing(u)) 
+        z <- paste0(z, ",\"cc\":[{\"email\":\"", u, "\"}]")
+    if (!missing(v)) 
+        z <- paste0(z, ",\"bcc\":[{\"email\":\"", v, "\"}]")
+    z <- paste0(z, "}]")
+    z <- paste0(z, ",\"from\": {\"email\": \"", r, "\"}")
+    z <- paste0(z, ",\"subject\": \"", y, "\"")
+    z <- paste0(z, ",\"content\": [{\"type\": \"text/", h, "\"")
+    z <- paste0(z, ",\"value\": \"", n, "\"}]")
+    z <- paste0(z, ", \"categories\": [\"production\", \"client-delivery\", \"quant-delivery\"]")
+    if (!missing(w)) 
+        if (any(file.exists(w))) {
+            w <- w[file.exists(w)]
+            w <- split(w, basename(w))
+            w <- lapply(w, base64encode.wrapper)
+            w <- Reduce(c, w)
+            w <- paste(w, collapse = ",")
+            z <- paste0(z, ", \"attachments\": [", w, "]")
         }
-        else {
-            z <- NULL
-        }
-    }
+    z <- paste0(z, "}")
+    h <- new_handle()
+    handle_setheaders(h, Authorization = paste("Bearer", s[2]), 
+        `Content-Type` = "application/json")
+    handle_setopt(h, customrequest = "POST", postfields = charToRaw(z))
+    w <- curl_fetch_memory(s[1], handle = h)
+    z <- is.list(w)
+    if (z) 
+        z <- any(names(w) == "status_code")
+    if (z) 
+        z <- length(w[["status_code"]]) == 1
+    if (z) 
+        z <- is.element(w[["status_code"]], 202)
     z
 }
 
@@ -336,9 +352,8 @@ array.unlist <- function (x, y)
         y <- col.ex.int(0:n + 1)
     if (length(y) != n + 1) 
         stop("Problem")
-    z <- expand.grid(dimnames(x), stringsAsFactors = F)
-    names(z) <- y[1:n]
-    z[, y[n + 1]] <- as.vector(x)
+    z <- as.data.frame.table(x, stringsAsFactors = F)
+    colnames(z) <- y
     z
 }
 
@@ -363,7 +378,7 @@ ascending <- function (x)
 
 avail <- function (x) 
 {
-    Reduce(zav, mat.ex.matrix(x))
+    apply(x, 1, function(z) na.omit(z)[1])
 }
 
 #' avg.model
@@ -1223,118 +1238,15 @@ col.lag <- function (x, y)
 #' col.to.int
 #' 
 #' Returns the relevant associated integer (1 = "A", 2 = "B", etc.)
-#' @param x = a string vector (representation of excel column)
+#' @param x = a string (representation of excel column)
 #' @keywords col.to.int
 #' @export
 #' @family col
 
 col.to.int <- function (x) 
 {
-    z <- lapply(vec.to.list(x), txt.to.char)
-    z <- lapply(z, function(z) match(z, LETTERS))
-    z <- char.to.num(sapply(z, base.to.int))
-    z
-}
-
-#' combinations
-#' 
-#' returns all possible combinations of <y> values of <x>
-#' @param x = a numeric vector
-#' @param y = an integer between 1 and <length(x)>
-#' @keywords combinations
-#' @export
-#' @family combinations
-
-combinations <- function (x, y) 
-{
-    w <- rep(F, length(x))
-    if (y > 0) 
-        w[1:y] <- T
-    if (all(w)) {
-        z <- paste(x, collapse = " ")
-    }
-    else if (all(!w)) {
-        z <- ""
-    }
-    else {
-        z <- NULL
-        while (any(w)) {
-            z <- c(z, paste(x[w], collapse = " "))
-            w <- combinations.next(w)
-        }
-    }
-    z
-}
-
-#' combinations.ex.int
-#' 
-#' inverse of combinations.to.int; returns a logical vector #		:	of length <n>, <y> of which elements are T
-#' @param x = a positive integer
-#' @param y = a positive integer
-#' @param n = a positive integer
-#' @keywords combinations.ex.int
-#' @export
-#' @family combinations
-
-combinations.ex.int <- function (x, y, n) 
-{
-    z <- x <= choose(n - 1, y - 1)
-    if (n > 1 & z) {
-        z <- c(z, combinations.ex.int(x, y - 1, n - 1))
-    }
-    else if (n > 1 & !z) {
-        z <- c(z, combinations.ex.int(x - choose(n - 1, y - 1), 
-            y, n - 1))
-    }
-    z
-}
-
-#' combinations.next
-#' 
-#' returns the next combination in dictionary order
-#' @param x = a logical vector
-#' @keywords combinations.next
-#' @export
-#' @family combinations
-
-combinations.next <- function (x) 
-{
-    m <- length(x)
-    n <- find.data(!x, F)
-    if (any(x[1:n])) {
-        n <- find.data(x[1:n], F)
-        nT <- sum(x) - sum(x[1:n])
-        x[n:m] <- F
-        x[n + 1 + 0:nT] <- T
-        z <- x
-    }
-    else {
-        z <- rep(F, m)
-    }
-    z
-}
-
-#' combinations.to.int
-#' 
-#' maps each particular way to choose <sum(x)> things #		:	amongst <length(x)> things to the number line
-#' @param x = a logical vector
-#' @keywords combinations.to.int
-#' @export
-#' @family combinations
-
-combinations.to.int <- function (x) 
-{
-    n <- length(x)
-    m <- sum(x)
-    if (m == 0 | n == 1) {
-        z <- 1
-    }
-    else if (x[1]) {
-        z <- combinations.to.int(x[-1])
-    }
-    else {
-        z <- choose(n - 1, m - 1) + combinations.to.int(x[-1])
-    }
+    z <- utf8ToInt(x) - 64L
+    z <- sum(z * 26L^(rev(seq_along(z)) - 1L))
     z
 }
 
@@ -1418,7 +1330,7 @@ compound <- function (x)
 {
     z <- !is.na(x)
     if (any(z)) 
-        z <- 100 * product(1 + x[z]/100) - 100
+        z <- 100 * prod(1 + x[z]/100) - 100
     else z <- NA
     z
 }
@@ -1843,12 +1755,8 @@ decimal.format <- function (x, y)
 
 dir.all.files <- function (x, y) 
 {
-    z <- dir(x, y, recursive = T)
-    if (length(z) > 0) {
-        z <- paste(x, z, sep = "\\")
-        z <- gsub("/", "\\\\", z)
-    }
-    z
+    gsub("/", "\\\\", list.files(x, pattern = y, all.files = T, 
+        full.names = T, recursive = T))
 }
 
 #' dir.clear
@@ -1879,17 +1787,7 @@ dir.clear <- function (x, y)
 
 dir.ensure <- function (x) 
 {
-    x <- dirname(x)
-    x <- x[!duplicated(x)]
-    x <- x[!dir.exists(x)]
-    z <- x
-    while (length(z) > 0) {
-        z <- dirname(z)
-        z <- z[!dir.exists(z)]
-        x <- union(z, x)
-    }
-    if (length(x) > 0) 
-        dir.make(x)
+    for (z in x) dir.create(dirname(z), recursive = T, showWarnings = F)
     invisible()
 }
 
@@ -1906,20 +1804,6 @@ dir.kill <- function (x)
     w <- dir.exists(x)
     if (any(w)) 
         unlink(x[w], recursive = T)
-    invisible()
-}
-
-#' dir.make
-#' 
-#' creates folders <x>
-#' @param x = a folder vector
-#' @keywords dir.make
-#' @export
-#' @family dir
-
-dir.make <- function (x) 
-{
-    for (z in x) dir.create(z)
     invisible()
 }
 
@@ -1972,15 +1856,8 @@ dir.publications <- function (x)
 
 dir.size <- function (x) 
 {
-    z <- dir.all.files(x, "\\.")
-    if (length(z) == 0) {
-        z <- 0
-    }
-    else {
-        z <- file.size(z)
-        z <- sum(z, na.rm = T)/2^10
-    }
-    z
+    sum(file.size(list.files(x, all.files = T, full.names = T, 
+        recursive = T)))/2^10
 }
 
 #' dtw
@@ -2104,66 +1981,6 @@ EHD <- function (x, y, n, w, h, u = NULL)
     z <- sql.query(z, x, F)
     z <- mat.index(z)
     z <- z[order(names(z))]
-    z
-}
-
-#' email
-#' 
-#' emails <x>
-#' @param x = the email address(es) of the recipient(s)
-#' @param y = subject of the email
-#' @param n = text of the email
-#' @param w = a file vector
-#' @param h = a boolean (use html/text)
-#' @param u = the email address(es) being CC'ed
-#' @param v = the email address(es) being BCC'ed
-#' @keywords email
-#' @export
-#' @family email
-
-email <- function (x, y, n, w = "", h = F, u, v) 
-{
-    r <- quant.info(machine.info("Quant"), "email")
-    s <- readLines(parameters("SendGrid"))
-    if (h) {
-        n <- gsub("\n", "", n)
-        n <- gsub("([\\\"])", "\\\\\\1", n)
-    }
-    h <- ifelse(h, "html", "plain")
-    z <- paste0("{\"personalizations\":[{\"to\": [{\"email\": \"", 
-        x, "\"}]")
-    if (!missing(u)) 
-        z <- paste0(z, ",\"cc\":[{\"email\":\"", u, "\"}]")
-    if (!missing(v)) 
-        z <- paste0(z, ",\"bcc\":[{\"email\":\"", v, "\"}]")
-    z <- paste0(z, "}]")
-    z <- paste0(z, ",\"from\": {\"email\": \"", r, "\"}")
-    z <- paste0(z, ",\"subject\": \"", y, "\"")
-    z <- paste0(z, ",\"content\": [{\"type\": \"text/", h, "\"")
-    z <- paste0(z, ",\"value\": \"", n, "\"}]")
-    z <- paste0(z, ", \"categories\": [\"production\", \"client-delivery\", \"quant-delivery\"]")
-    if (!missing(w)) 
-        if (any(file.exists(w))) {
-            w <- w[file.exists(w)]
-            w <- split(w, basename(w))
-            w <- lapply(w, base64encode.wrapper)
-            w <- Reduce(c, w)
-            w <- paste(w, collapse = ",")
-            z <- paste0(z, ", \"attachments\": [", w, "]")
-        }
-    z <- paste0(z, "}")
-    h <- new_handle()
-    handle_setheaders(h, Authorization = paste("Bearer", s[2]), 
-        `Content-Type` = "application/json")
-    handle_setopt(h, customrequest = "POST", postfields = charToRaw(z))
-    w <- curl_fetch_memory(s[1], handle = h)
-    z <- is.list(w)
-    if (z) 
-        z <- any(names(w) == "status_code")
-    if (z) 
-        z <- length(w[["status_code"]]) == 1
-    if (z) 
-        z <- is.element(w[["status_code"]], 202)
     z
 }
 
@@ -2394,7 +2211,7 @@ fcn.all.roxygenize <- function (x)
     y["stats"] <- "ret.outliers"
     y["RODBC"] <- "sql.query.underlying"
     y["graphics"] <- "graph"
-    y["curl"] <- "ftp.dir"
+    y["curl"] <- "email"
     y["base64enc"] <- "base64encode.wrapper"
     z <- NULL
     for (w in names(y)) z <- c(z, "", fcn.roxygenize(y[w], w, 
@@ -3247,8 +3064,7 @@ fcn.roxygenize <- function (x, y, n)
 
 fcn.sho <- function (x) 
 {
-    x <- fcn.to.txt(x, T)
-    cat(x, "\n")
+    cat(fcn.to.txt(x, T), "\n")
     invisible()
 }
 
@@ -3758,7 +3574,7 @@ file.to.last.line <- function (x)
 
 #' find.data
 #' 
-#' returns the position of the first/last true value of x
+#' returns the position of the first/last true value of <x>
 #' @param x = a logical vector
 #' @param y = a boolean (position of first/last true value)
 #' @keywords find.data
@@ -3767,12 +3583,8 @@ file.to.last.line <- function (x)
 
 find.data <- function (x, y = T) 
 {
-    z <- seq_along(x)
-    if (!y) {
-        x <- rev(x)
-        z <- rev(z)
-    }
-    z <- z[x & !duplicated(x)]
+    fcn <- ifelse(y, head, tail)
+    z <- fcn(which(x), 1)
     z
 }
 
@@ -4087,6 +3899,50 @@ ftp.del <- function (x, y, n, w, h, u = "ftp")
         x))
     z <- curl_fetch_memory(paste0(w[["ftp"]], "/"), handle = h)
     invisible()
+}
+
+#' ftp.dir
+#' 
+#' logical or YYYYMMDD vector indexed by remote file names
+#' @param x = a remote folder
+#' @param y = ftp site (can be missing)
+#' @param n = user id (can be missing)
+#' @param w = password (can be missing)
+#' @param h = a boolean (do/don't report time stamps)
+#' @param u = a string (ftp/sftp)
+#' @param v = a boolean (ftp.use.epsv argument of getURL)
+#' @keywords ftp.dir
+#' @export
+#' @family ftp
+
+ftp.dir <- function (x, y, n, w, h = F, u = "ftp", v) 
+{
+    w <- ftp.missing(as.list(environment()), "ynwuv")
+    n <- new_handle(ftp_use_epsv = F, proxy = "")
+    handle_setopt(n, userpwd = w[["userpwd"]])
+    x <- paste(sapply(strsplit(x, "/")[[1]], URLencode, reserved = T), 
+        collapse = "/")
+    con <- curl(url = paste0(w[["ftp"]], x, "/"), open = "r", 
+        handle = n)
+    z <- readLines(con)
+    close(con)
+    if (length(z) == 0) {
+        z <- NULL
+    }
+    else {
+        if (u == "ftp") 
+            z <- ftp.dir.parse.ftp(z)
+        else z <- ftp.dir.parse.sftp(z)
+        z <- z[!z[, "is.file"] | z[, "size"] > 0, ]
+        if (dim(z)[1] > 0) {
+            h <- ifelse(h, "yyyymmdd", "is.file")
+            z <- vec.named(z[, h], z[, "file"])
+        }
+        else {
+            z <- NULL
+        }
+    }
+    z
 }
 
 #' ftp.dir.parse.ftp
@@ -4698,12 +4554,7 @@ GSec.to.GSgrp <- function (x)
 
 html.and <- function (x) 
 {
-    n <- length(x)
-    if (n > 1) {
-        z <- paste(paste(x[-n], collapse = ", "), x[n], sep = " and ")
-    }
-    else z <- x
-    z
+    gsub(", ([^,]*)$", " and \\1", paste(x, collapse = ", "))
 }
 
 #' html.email
@@ -8080,56 +7931,6 @@ parameters.ex.file <- function (x, y)
     z
 }
 
-#' permutations
-#' 
-#' all possible permutations of <x>
-#' @param x = a string vector without NA's
-#' @keywords permutations
-#' @export
-
-permutations <- function (x) 
-{
-    h <- length(x)
-    w <- 1:h
-    z <- NULL
-    while (!is.null(w)) {
-        z <- c(z, paste(x[w], collapse = " "))
-        w <- permutations.next(w)
-    }
-    z
-}
-
-#' permutations.next
-#' 
-#' returns the next permutation in dictionary order
-#' @param x = an integer vector (seq_along(<x>) in some order)
-#' @keywords permutations.next
-#' @export
-
-permutations.next <- function (x) 
-{
-    z <- x
-    n <- length(z)
-    j <- n - 1
-    while (z[j] > z[j + 1] & j > 1) j <- j - 1
-    if (z[j] > z[j + 1]) {
-        z <- NULL
-    }
-    else {
-        k <- n
-        while (z[j] > z[k]) k <- k - 1
-        z <- vec.swap(z, j, k)
-        r <- n
-        s <- j + 1
-        while (r > s) {
-            z <- vec.swap(z, r, s)
-            r <- r - 1
-            s <- s + 1
-        }
-    }
-    z
-}
-
 #' pivot
 #' 
 #' returns a table, the rows and columns of which are unique members of rowIdx and colIdx The cells of the table are the <fcn> of <x> whenever <y> and <n> take on their respective values
@@ -8374,18 +8175,6 @@ proc.count <- function (x = 10)
 proc.kill <- function (x) 
 {
     shell(paste("TASKKILL /IM", x, "/F"), intern = T)
-}
-
-#' product
-#' 
-#' product of <x>
-#' @param x = a numeric vector
-#' @keywords product
-#' @export
-
-product <- function (x) 
-{
-    exp(sum(log(x)))
 }
 
 #' production.upload
@@ -9714,8 +9503,8 @@ scree <- function (x)
 seconds.sho <- function (x) 
 {
     z <- round(proc.time()[["elapsed"]] - x)
-    z <- tail(c(0, 0, base.ex.int(z, 60, 3)), 3)
-    z <- paste(txt.right(100 + z, 2), collapse = ":")
+    z <- sprintf("%02d:%02d:%02d", z%/%3600, (z%%3600)%/%60, 
+        z%%60)
     z
 }
 

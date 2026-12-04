@@ -18,7 +18,6 @@ Other dir:
 \code{\link{dir.clear}()},
 \code{\link{dir.ensure}()},
 \code{\link{dir.kill}()},
-\code{\link{dir.make}()},
 \code{\link{dir.parameters}()},
 \code{\link{dir.publications}()},
 \code{\link{dir.size}()}
