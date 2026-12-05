@@ -20,8 +20,6 @@ Returns all combinations of <x> and <y> pasted together
 }
 \seealso{
 Other txt: 
-\code{\link{txt.anagram}()},
-\code{\link{txt.anagram.underlying}()},
 \code{\link{txt.bracket}()},
 \code{\link{txt.core}()},
 \code{\link{txt.count}()},
@@ -32,12 +30,9 @@ Other txt:
 \code{\link{txt.ex.int.ordinal}()},
 \code{\link{txt.ex.int.ordinal.wrapper}()},
 \code{\link{txt.ex.int.underlying}()},
-\code{\link{txt.excise}()},
-\code{\link{txt.gunning}()},
 \code{\link{txt.hdr}()},
 \code{\link{txt.itrim}()},
 \code{\link{txt.left}()},
-\code{\link{txt.levenshtein}()},
 \code{\link{txt.na}()},
 \code{\link{txt.name.format}()},
 \code{\link{txt.parse}()},
@@ -53,8 +48,7 @@ Other txt:
 \code{\link{txt.to.char}()},
 \code{\link{txt.trim}()},
 \code{\link{txt.trim.left}()},
-\code{\link{txt.trim.right}()},
-\code{\link{txt.words}()}
+\code{\link{txt.trim.right}()}
 }
 \concept{txt}
 \keyword{txt.expand}
