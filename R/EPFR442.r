@@ -3860,7 +3860,7 @@ ftp.del <- function (x, y, n, w, h, u = "ftp")
 ftp.dir <- function (x, y, n, w, h = F, u = "ftp", v) 
 {
     w <- ftp.missing(as.list(environment()), "ynwuv")
-    n <- new_handle(ftp_use_epsv = F, proxy = "")
+    n <- new_handle(ftp_use_epsv = F, proxy = "", connecttimeout = 3600)
     handle_setopt(n, userpwd = w[["userpwd"]])
     x <- paste(sapply(strsplit(x, "/")[[1]], URLencode, reserved = T), 
         collapse = "/")
