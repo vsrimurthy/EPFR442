@@ -41,6 +41,7 @@ Other ftp:
 \code{\link{ftp.missing.underlying}()},
 \code{\link{ftp.parent}()},
 \code{\link{ftp.put}()},
+\code{\link{ftp.read}()},
 \code{\link{ftp.record}()},
 \code{\link{ftp.rmdir}()},
 \code{\link{ftp.sql.factor}()},
