@@ -3836,9 +3836,8 @@ ftp.del <- function (x, y, n, w, h, u = "ftp")
         x <- paste0(x, "/", y)
     w <- ftp.missing(as.list(environment()), "nwhuv")
     u <- ifelse(w[["protocol"]] == "ftp", "DELE", "rm")
-    h <- new_handle()
-    handle_setopt(h, userpwd = w[["userpwd"]], quote = paste(u, 
-        x))
+    h <- new_handle(userpwd = w[["userpwd"]], connecttimeout = 3600)
+    handle_setopt(h, quote = paste(u, x))
     z <- curl_fetch_memory(paste0(w[["ftp"]], "/"), handle = h)
     invisible()
 }
@@ -3860,8 +3859,8 @@ ftp.del <- function (x, y, n, w, h, u = "ftp")
 ftp.dir <- function (x, y, n, w, h = F, u = "ftp", v) 
 {
     w <- ftp.missing(as.list(environment()), "ynwuv")
-    n <- new_handle(ftp_use_epsv = F, proxy = "", connecttimeout = 3600)
-    handle_setopt(n, userpwd = w[["userpwd"]])
+    n <- new_handle(userpwd = w[["userpwd"]], connecttimeout = 3600)
+    handle_setopt(n, ftp_use_epsv = F, proxy = "")
     x <- paste(sapply(strsplit(x, "/")[[1]], URLencode, reserved = T), 
         collapse = "/")
     con <- curl(url = paste0(w[["ftp"]], x, "/"), open = "r", 
@@ -4004,8 +4003,7 @@ ftp.exists <- function (x, y)
 ftp.get <- function (x, y, n, w, h, u = "ftp", v) 
 {
     w <- ftp.missing(as.list(environment()), "nwhuv")
-    h <- new_handle(connecttimeout = 3600)
-    handle_setopt(h, userpwd = w[["userpwd"]])
+    h <- new_handle(userpwd = w[["userpwd"]], connecttimeout = 3600)
     y <- paste0(y, "\\", basename(x))
     x <- paste(sapply(strsplit(x, "/")[[1]], URLencode, reserved = T), 
         collapse = "/")
@@ -4136,8 +4134,8 @@ ftp.put <- function (x, y, n, w, h, u = "ftp", v)
     w <- ftp.missing(as.list(environment()), "nwhuv")
     con <- file(y, open = "rb")
     on.exit(close(con))
-    h <- new_handle(connecttimeout = 3600)
-    handle_setopt(h, upload = T, userpwd = w[["userpwd"]], ftp_create_missing_dirs = 1L, 
+    h <- new_handle(userpwd = w[["userpwd"]], connecttimeout = 3600)
+    handle_setopt(h, upload = T, ftp_create_missing_dirs = 1L, 
         infilesize = file.info(y)$size, readfunction = function(nbytes, 
             ...) readBin(con, what = "raw", n = nbytes))
     x <- paste(sapply(strsplit(x, "/")[[1]], URLencode, reserved = T), 
@@ -4207,9 +4205,8 @@ ftp.rmdir <- function (x, y, n, w, h = "ftp")
 {
     w <- ftp.missing(as.list(environment()), "ynwhu")
     u <- ifelse(w[["protocol"]] == "ftp", "RMD", "rmdir")
-    h <- new_handle()
-    handle_setopt(h, userpwd = w[["userpwd"]], quote = paste0(u, 
-        " ", x, "/"))
+    h <- new_handle(userpwd = w[["userpwd"]], connecttimeout = 3600)
+    handle_setopt(h, quote = paste0(u, " ", x, "/"))
     z <- curl_fetch_memory(paste0(w[["ftp"]], "/"), handle = h)
     invisible()
 }
@@ -9446,7 +9443,7 @@ run.cs.reg <- function (x, y)
 
 #' saveRDS.wrapper
 #' 
-#' ensures saveRDS works only with R version 3.4.4
+#' object saved with serialization format Version 2
 #' @param x = an object
 #' @param y = a file
 #' @keywords saveRDS.wrapper
@@ -9454,8 +9451,7 @@ run.cs.reg <- function (x, y)
 
 saveRDS.wrapper <- function (x, y) 
 {
-    if (version[["major"]] == 3) 
-        saveRDS(x, file = y, ascii = T)
+    saveRDS(x, y, T, 2)
 }
 
 #' scree
@@ -15510,7 +15506,7 @@ vec.unique <- function (x)
 
 versionR <- function () 
 {
-    version[["version.string"]]
+    paste(version[c("major", "minor")], collapse = ".")
 }
 
 #' wrap
