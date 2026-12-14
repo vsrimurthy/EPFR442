@@ -5655,8 +5655,19 @@ load.vbl.underlying <- function (fcn, x, y, n, w, h, u, v)
 
 machine.info <- function (x) 
 {
-    mat.read(parameters("classif-Machines"), "\t")[Sys.info()[["nodename"]], 
-        x]
+    z <- Sys.info()[["nodename"]]
+    y <- mat.read(parameters("classif-Machines"), "\t")
+    if (!is.element(z, rownames(y))) {
+        z <- matrix("", 1, dim(y)[2], F, list(z, colnames(y)))
+        z[1, "Quant"] <- "OAB"
+        z[1, "temp"] <- "C:\\temp"
+        z[1, "root"] <- "C:\\temp\\Automation"
+        z <- z[1, x]
+    }
+    else {
+        z <- y[z, x]
+    }
+    z
 }
 
 #' map.classif
